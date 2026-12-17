@@ -24,13 +24,21 @@ class ToolRetriever:
             vector_candidates = result.scalars().all()
             return [tool.to_dict() for tool in vector_candidates]
 
-    async def aretrieve(self, user_prompt: str, top_k: int = 10) -> List[dict]:
+    async def aretrieve(
+        self,
+        user_prompt: str,
+        top_k: int = 10,
+        query_embedding: Optional[List[float]] = None,
+    ) -> List[dict]:
         """Async retrieve tools from DB using non-blocking vector search."""
         if not user_prompt:
             return []
 
-        res = self.embedder.embed(user_prompt)
-        query_embedding = await res if asyncio.iscoroutine(res) else res
+        if query_embedding is None:
+            res = self.embedder.embed(user_prompt)
+            query_embedding = await res if asyncio.iscoroutine(res) else res
+        if not query_embedding:
+            return []
         return await asyncio.to_thread(self._retrieve_sync, query_embedding, user_prompt, top_k)
 
     def retrieve(self, user_prompt: str, top_k: int = 10) -> List[dict]:

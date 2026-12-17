@@ -176,3 +176,69 @@ async def delete_llm(
     await db.commit()
 
     return {"status": "success", "message": f"LLM configuration {llm_id} deleted successfully."}
+
+
+# ── User Profile & Global Instructions Endpoints ──────────────
+
+class ProfileSettingsUpdate(BaseModel):
+    username: str = ""
+    global_instructions: str = ""
+
+
+@router.get("/profile", summary="Get user profile & global instructions")
+async def get_profile_settings(
+    user: Optional[User] = Depends(get_current_user_optional),
+    db: AsyncSession = Depends(get_db_session),
+):
+    stmt = (
+        select(Setting)
+        .where(Setting.category == "profile", Setting.key == "user_profile")
+        .order_by(Setting.updated_at.desc())
+        .limit(1)
+    )
+    if user:
+        stmt = stmt.where((Setting.user_id == user.id) | (Setting.user_id.is_(None)))
+
+    result = await db.execute(stmt)
+    record = result.scalar_one_or_none()
+    val = (record.value or {}) if record else {}
+    return {
+        "username": val.get("username", ""),
+        "global_instructions": val.get("global_instructions", ""),
+    }
+
+
+@router.put("/profile", summary="Save user profile & global instructions")
+async def update_profile_settings(
+    payload: ProfileSettingsUpdate,
+    user: Optional[User] = Depends(get_current_user_optional),
+    db: AsyncSession = Depends(get_db_session),
+):
+    stmt = (
+        select(Setting)
+        .where(Setting.category == "profile", Setting.key == "user_profile")
+        .order_by(Setting.updated_at.desc())
+        .limit(1)
+    )
+    result = await db.execute(stmt)
+    record = result.scalar_one_or_none()
+
+    new_val = {
+        "username": payload.username.strip(),
+        "global_instructions": payload.global_instructions.strip(),
+    }
+
+    if record:
+        record.value = new_val
+    else:
+        record = Setting(
+            id=uuid.uuid4(),
+            key="user_profile",
+            category="profile",
+            value=new_val,
+            user_id=user.id if user else None,
+        )
+        db.add(record)
+
+    await db.commit()
+    return {"status": "success", **new_val}

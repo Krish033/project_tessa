@@ -268,5 +268,29 @@ export const settingsApi = {
   deleteLLM: async (id: string): Promise<void> => {
     await client.delete(`/api/v1/settings/llms/${id}`);
   },
+
+  getProfile: async (): Promise<{ username: string; global_instructions: string }> => {
+    const res = await client.get<{ username: string; global_instructions: string }>(
+      "/api/v1/settings/profile"
+    );
+    return {
+      username: res.data.username || "",
+      global_instructions: res.data.global_instructions || "",
+    };
+  },
+
+  updateProfile: async (data: {
+    username: string;
+    global_instructions: string;
+  }): Promise<{ username: string; global_instructions: string }> => {
+    const res = await client.put<{ username: string; global_instructions: string }>(
+      "/api/v1/settings/profile",
+      data
+    );
+    return {
+      username: res.data.username || "",
+      global_instructions: res.data.global_instructions || "",
+    };
+  },
 };
 

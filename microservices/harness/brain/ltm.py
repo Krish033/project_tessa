@@ -21,20 +21,32 @@ class LongTermMemoryManager:
         owner_id: str,
         query: Optional[str] = None,
         top_k: int = 5,
+        max_distance: float = 0.40,
+        query_embedding: Optional[List[float]] = None,
     ) -> List[LongTermMemory]:
         """Retrieve memories for an owner, optionally filtered/ranked by semantic query."""
         if not owner_id:
             return []
 
-        embedding = await self.embedder.embed(query) if query else None
+        embedding = query_embedding
+        if embedding is None and query:
+            embedding = await self.embedder.embed(query)
 
         with db_session() as db:
             q = db.query(LongTermMemory).filter_by(owner_id=owner_id)
 
             if embedding:
                 is_pg = getattr(getattr(db, "bind", None), "dialect", None) and db.bind.dialect.name == "postgresql"
-                order_clause = LongTermMemory.embedding.cosine_distance(embedding) if is_pg else LongTermMemory.importance.desc()
-                rows = q.filter(LongTermMemory.embedding.isnot(None)).order_by(order_clause).limit(top_k).all()
+                if is_pg:
+                    dist = LongTermMemory.embedding.cosine_distance(embedding)
+                    rows = (
+                        q.filter(LongTermMemory.embedding.isnot(None), dist <= max_distance)
+                        .order_by(dist)
+                        .limit(top_k)
+                        .all()
+                    )
+                else:
+                    rows = q.filter(LongTermMemory.embedding.isnot(None)).order_by(LongTermMemory.importance.desc()).limit(top_k).all()
             else:
                 rows = q.order_by(LongTermMemory.importance.desc()).limit(top_k).all()
             db.expunge_all()

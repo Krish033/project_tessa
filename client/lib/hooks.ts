@@ -227,3 +227,21 @@ export function useDeleteLLM() {
     },
   });
 }
+
+export function useProfileSettings() {
+  return useQuery({
+    queryKey: ["settings", "profile"] as const,
+    queryFn: settingsApi.getProfile,
+  });
+}
+
+export function useUpdateProfileSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: settingsApi.updateProfile,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["settings", "profile"] });
+      queryClient.invalidateQueries({ queryKey: ["chats"] });
+    },
+  });
+}

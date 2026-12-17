@@ -1,8 +1,14 @@
-import uuid
+import asyncio
 import json
-from typing import List, Dict, Optional
+import uuid
+from datetime import datetime
+from typing import Dict, List, Optional
 
+from sqlalchemy import select
+
+from shared.config.database import AsyncSessionLocal
 from shared.config.prompt import SYSTEM_PROMPT
+from shared.database.models import Setting
 from microservices.harness.app.tools.retriever import ToolRetriever
 from microservices.harness.app.context.tokenizor import tokenizer
 from microservices.harness.app.context.summerizer import Summarizer
@@ -71,9 +77,15 @@ class ContextManager:
                         self.ctx = self.ctx[idx + 1 :]
                         break
 
-        # 1. Retrieve tools and relevant memories
-        tools = await self.tr.aretrieve(prompt) if prompt else []
-        ltm_records = await self.ltm.get_memories("global", query=prompt) if prompt else []
+        # 1. Compute query embedding once and retrieve tools + memories in parallel
+        if prompt:
+            query_embedding = await self.ltm.embedder.embed(prompt)
+            tools, ltm_records = await asyncio.gather(
+                self.tr.aretrieve(prompt, query_embedding=query_embedding),
+                self.ltm.get_memories("global", query=prompt, query_embedding=query_embedding),
+            )
+        else:
+            tools, ltm_records = [], []
         ltm_facts = [m.content for m in ltm_records if getattr(m, "content", None)]
 
         # 2. Schedule non-blocking background compaction if ctx >= COMPACTION_TRIGGER
@@ -83,7 +95,28 @@ class ContextManager:
             )
 
         # 3. Compose system message
-        system_parts = []
+        now_str = datetime.now().astimezone().strftime("%A, %Y-%m-%d %H:%M %Z")
+        system_parts = [f"Current date and time: {now_str}"]
+
+        try:
+            async with AsyncSessionLocal() as session:
+                res = await session.execute(
+                    select(Setting)
+                    .where(Setting.category == "profile", Setting.key == "user_profile")
+                    .order_by(Setting.updated_at.desc())
+                    .limit(1)
+                )
+                profile_row = res.scalar_one_or_none()
+                if profile_row and isinstance(profile_row.value, dict):
+                    uname = (profile_row.value.get("username") or "").strip()
+                    g_inst = (profile_row.value.get("global_instructions") or "").strip()
+                    if uname:
+                        system_parts.append(f"User name: {uname}")
+                    if g_inst:
+                        system_parts.append(f"Global user instructions:\n{g_inst}")
+        except Exception:
+            pass
+
         if self.loaded_summary:
             system_parts.append(f"Previous conversation summary:\n{self.loaded_summary}")
         if ltm_facts:

@@ -119,6 +119,7 @@ class ConfiguredLLM:
                 "num_predict": self.max_tokens,
             },
             "think": False,
+            "keep_alive": -1,
             "stream": True,
         }
         if use_json:
