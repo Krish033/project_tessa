@@ -6,8 +6,11 @@ import { projectsApi, chatsApi, settingsApi, ProjectItem, ChatItem, LLMItem } fr
 export const queryKeys = {
   projects: ["projects"] as const,
   project: (id: string) => ["projects", id] as const,
+  projectMemories: (id: string, includeAccount: boolean) => ["projects", id, "memories", { includeAccount }] as const,
   chats: (projectId?: string) => ["chats", { projectId }] as const,
   chat: (id: string) => ["chats", id] as const,
+  chatContext: (id: string) => ["chats", id, "context"] as const,
+  chatMemories: (id?: string) => ["chats", id || "all", "memories"] as const,
   llms: ["settings", "llms"] as const,
 };
 
@@ -30,6 +33,14 @@ export function useProject(id: string, initialData?: ProjectItem) {
   });
 }
 
+export function useProjectMemories(projectId: string, includeAccount: boolean = false) {
+  return useQuery({
+    queryKey: queryKeys.projectMemories(projectId, includeAccount),
+    queryFn: () => projectsApi.getMemories(projectId, includeAccount),
+    enabled: !!projectId,
+  });
+}
+
 export function useCreateProject() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -43,8 +54,19 @@ export function useCreateProject() {
 export function useUpdateProject() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: { name?: string; description?: string; instructions?: string } }) =>
-      projectsApi.update(id, data),
+    mutationFn: ({
+      id,
+      data,
+    }: {
+      id: string;
+      data: {
+        name?: string;
+        description?: string;
+        instructions?: string;
+        is_pinned?: boolean;
+        is_archived?: boolean;
+      };
+    }) => projectsApi.update(id, data),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.projects });
       queryClient.invalidateQueries({ queryKey: queryKeys.project(variables.id) });
@@ -81,6 +103,31 @@ export function useChat(id: string, initialData?: ChatItem) {
   });
 }
 
+export function useChatContext(id: string) {
+  return useQuery({
+    queryKey: queryKeys.chatContext(id),
+    queryFn: () => chatsApi.getContext(id),
+    enabled: !!id,
+  });
+}
+
+export function useChatMemories(chatId?: string) {
+  return useQuery({
+    queryKey: queryKeys.chatMemories(chatId),
+    queryFn: () => chatsApi.getMemories(chatId),
+  });
+}
+
+export function useDeleteMemory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: chatsApi.deleteMemory,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["chats"] });
+    },
+  });
+}
+
 export function useCreateChat() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -99,8 +146,13 @@ export function useCreateChat() {
 export function useUpdateChat() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: { title?: string; project_id?: string | null } }) =>
-      chatsApi.update(id, data),
+    mutationFn: ({
+      id,
+      data,
+    }: {
+      id: string;
+      data: { title?: string; project_id?: string | null; is_pinned?: boolean };
+    }) => chatsApi.update(id, data),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.chats() });
       queryClient.invalidateQueries({ queryKey: queryKeys.chat(variables.id) });

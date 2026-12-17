@@ -77,8 +77,9 @@ export default function SetProjectInstructionsModal({
 
         {/* Description */}
         <p className="text-[12px] text-[#9a9a9a] leading-relaxed mb-4">
-          Provide Claude with relevant instructions and information for chats within{" "}
-          <span className="text-[#cccccc]">{projectName}</span>. This will work alongside your{" "}
+          Provide Tessa with relevant instructions and information for chats
+          within <span className="text-[#cccccc]">{projectName}</span>. This
+          will work alongside your{" "}
           <button
             type="button"
             className="text-[#3b82f6] hover:underline cursor-pointer"

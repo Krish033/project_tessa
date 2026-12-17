@@ -18,7 +18,20 @@ import SearchModal from "@/components/shared/Modal";
 import ProfileDropdown from "@/components/shared/ProfileDropdown";
 import CreateProjectModal from "@/components/shared/CreateProjectModal";
 import SettingsModal from "@/components/shared/SettingsModal";
-import { useProjects, useChats, useCreateProject } from "@/lib/hooks";
+import ChatItemActionMenu from "@/components/shared/ChatItemActionMenu";
+import ProjectItemActionMenu from "@/components/shared/ProjectItemActionMenu";
+import EditProjectDetailsModal from "@/components/shared/EditProjectDetailsModal";
+import RenameModal from "@/components/shared/RenameModal";
+import ConfirmModal from "@/components/shared/ConfirmModal";
+import {
+  useProjects,
+  useChats,
+  useCreateProject,
+  useUpdateProject,
+  useDeleteProject,
+  useUpdateChat,
+  useDeleteChat,
+} from "@/lib/hooks";
 import { ProjectItem, ChatItem } from "@/lib/api";
 
 interface SidebarProps {
@@ -42,10 +55,186 @@ export default function Sidebar({ initialProjects, initialChats }: SidebarProps)
   const { data: projects = [] } = useProjects(initialProjects);
   const { data: allChats = [] } = useChats(undefined, initialChats);
   const createProjectMutation = useCreateProject();
+  const updateChatMutation = useUpdateChat();
+  const deleteChatMutation = useDeleteChat();
+  const updateProjectMutation = useUpdateProject();
+  const deleteProjectMutation = useDeleteProject();
+
+  // Modals state for Rename, Edit Project, and Confirm Deletions
+  const [renameChatModal, setRenameChatModal] = useState<{
+    isOpen: boolean;
+    chatId: string;
+    currentTitle: string;
+  }>({ isOpen: false, chatId: "", currentTitle: "" });
+
+  const [editProjectModal, setEditProjectModal] = useState<{
+    isOpen: boolean;
+    projectId: string;
+    name: string;
+    description: string;
+  }>({ isOpen: false, projectId: "", name: "", description: "" });
+
+  const [confirmDeleteChatModal, setConfirmDeleteChatModal] = useState<{
+    isOpen: boolean;
+    chatId: string;
+    title: string;
+  }>({ isOpen: false, chatId: "", title: "" });
+
+  const [confirmDeleteProjectModal, setConfirmDeleteProjectModal] = useState<{
+    isOpen: boolean;
+    projectId: string;
+    name: string;
+  }>({ isOpen: false, projectId: "", name: "" });
+
+  // Pinned projects & Active/Archived projects
+  const pinnedProjects = projects.filter((p) => !!p.is_pinned && !p.is_archived);
+  const regularProjects = projects.filter((p) => !p.is_pinned && !p.is_archived);
+
+  // Pinned chats
+  const pinnedChats = allChats.filter((c) => !!c.is_pinned);
 
   // Chats not belonging to any project (or top recent chats)
   const standaloneChats = allChats.filter((c) => !c.project_id);
   const displayChats = standaloneChats.length > 0 ? standaloneChats : allChats;
+
+  const handlePinToggle = async (chatId: string, currentPinned: boolean) => {
+    try {
+      await updateChatMutation.mutateAsync({
+        id: chatId,
+        data: { is_pinned: !currentPinned },
+      });
+    } catch (err) {
+      console.error("Failed to toggle pin", err);
+    }
+  };
+
+  const handleOpenRenameChat = (chatId: string, currentTitle: string) => {
+    setRenameChatModal({
+      isOpen: true,
+      chatId,
+      currentTitle,
+    });
+  };
+
+  const handleConfirmRenameChat = async (newTitle: string) => {
+    if (!renameChatModal.chatId) return;
+    try {
+      await updateChatMutation.mutateAsync({
+        id: renameChatModal.chatId,
+        data: { title: newTitle },
+      });
+      setRenameChatModal({ isOpen: false, chatId: "", currentTitle: "" });
+    } catch (err) {
+      console.error("Failed to rename chat", err);
+    }
+  };
+
+  const handleAddToProject = async (chatId: string, projectId: string | null) => {
+    try {
+      await updateChatMutation.mutateAsync({
+        id: chatId,
+        data: { project_id: projectId },
+      });
+    } catch (err) {
+      console.error("Failed to move chat to project", err);
+    }
+  };
+
+  const handleOpenDeleteChat = (chatId: string, title: string) => {
+    setConfirmDeleteChatModal({
+      isOpen: true,
+      chatId,
+      title,
+    });
+  };
+
+  const handleConfirmDeleteChat = async () => {
+    const { chatId } = confirmDeleteChatModal;
+    if (!chatId) return;
+    try {
+      await deleteChatMutation.mutateAsync(chatId);
+      setConfirmDeleteChatModal({ isOpen: false, chatId: "", title: "" });
+      if (pathname === `/chats/${chatId}` || pathname.endsWith(chatId)) {
+        router.push("/new");
+      }
+    } catch (err) {
+      console.error("Failed to delete chat", err);
+    }
+  };
+
+  // Project Actions
+  const handleProjectPinToggle = async (projectId: string, currentPinned: boolean) => {
+    try {
+      await updateProjectMutation.mutateAsync({
+        id: projectId,
+        data: { is_pinned: !currentPinned },
+      });
+    } catch (err) {
+      console.error("Failed to toggle project pin", err);
+    }
+  };
+
+  const handleOpenEditProject = (
+    projectId: string,
+    name: string,
+    description?: string | null
+  ) => {
+    setEditProjectModal({
+      isOpen: true,
+      projectId,
+      name,
+      description: description || "",
+    });
+  };
+
+  const handleConfirmEditProject = async (data: { name: string; description: string }) => {
+    if (!editProjectModal.projectId) return;
+    try {
+      await updateProjectMutation.mutateAsync({
+        id: editProjectModal.projectId,
+        data: {
+          name: data.name,
+          description: data.description,
+        },
+      });
+      setEditProjectModal({ isOpen: false, projectId: "", name: "", description: "" });
+    } catch (err) {
+      console.error("Failed to update project", err);
+    }
+  };
+
+  const handleProjectArchiveToggle = async (projectId: string, currentArchived: boolean) => {
+    try {
+      await updateProjectMutation.mutateAsync({
+        id: projectId,
+        data: { is_archived: !currentArchived },
+      });
+    } catch (err) {
+      console.error("Failed to archive project", err);
+    }
+  };
+
+  const handleOpenDeleteProject = (projectId: string, name: string) => {
+    setConfirmDeleteProjectModal({
+      isOpen: true,
+      projectId,
+      name,
+    });
+  };
+
+  const handleConfirmDeleteProject = async () => {
+    const { projectId } = confirmDeleteProjectModal;
+    if (!projectId) return;
+    try {
+      await deleteProjectMutation.mutateAsync(projectId);
+      setConfirmDeleteProjectModal({ isOpen: false, projectId: "", name: "" });
+      if (pathname === `/projects/${projectId}` || pathname.includes(`/projects/${projectId}`)) {
+        router.push("/projects");
+      }
+    } catch (err) {
+      console.error("Failed to delete project", err);
+    }
+  };
 
   // Global keyboard shortcuts:
   // 1. Ctrl+Shift+K to open Search modal
@@ -205,42 +394,221 @@ export default function Sidebar({ initialProjects, initialChats }: SidebarProps)
 
         {/* Scrollable Recents / Pinned section */}
         <div className="flex-1 overflow-y-auto px-1 py-2 mt-2 space-y-3">
-          {/* Projects / Pinned Section */}
-          <div>
-            <button
-              type="button"
-              onClick={() => setPinnedOpen(!pinnedOpen)}
-              className="flex items-center gap-1.5 px-2 py-0.5 text-[13px] font-semibold text-white/80 hover:text-white transition-colors"
-            >
-              <span>Projects</span>
-              <HugeiconsIcon
-                icon={ChevronDownIcon}
-                size={14}
-                strokeWidth={2}
-                className={`transition-transform duration-200 ${
-                  pinnedOpen ? "rotate-0" : "-rotate-90"
-                }`}
-              />
-            </button>
+          {/* Pinned Section (if any pinned projects or chats exist) */}
+          {(pinnedProjects.length > 0 || pinnedChats.length > 0) && (
+            <div>
+              <button
+                type="button"
+                onClick={() => setPinnedOpen(!pinnedOpen)}
+                className="flex items-center gap-1.5 px-2 py-0.5 text-[13px] font-semibold text-white/80 hover:text-white transition-colors"
+              >
+                <span>Pinned</span>
+                <HugeiconsIcon
+                  icon={ChevronDownIcon}
+                  size={14}
+                  strokeWidth={2}
+                  className={`transition-transform duration-200 ${
+                    pinnedOpen ? "rotate-0" : "-rotate-90"
+                  }`}
+                />
+              </button>
 
-            {pinnedOpen && (
-              <div className="mt-0.5 space-y-0.5">
-                {projects.map((project) => {
-                  const isFolderOpen = projectsOpen[project.id] ?? true;
-                  const isProjectActive =
-                    pathname === `/projects/${project.id}` ||
-                    pathname.startsWith(`/projects/${project.id}/`);
-                  const projectChats = project.chats || [];
+              {pinnedOpen && (
+                <div className="mt-0.5 space-y-1">
+                  {/* Pinned Projects */}
+                  {pinnedProjects.map((project) => {
+                    const isFolderOpen = projectsOpen[`pinned-${project.id}`] ?? true;
+                    const isProjectActive =
+                      pathname === `/projects/${project.id}` ||
+                      pathname.startsWith(`/projects/${project.id}/`);
+                    const projectChats = project.chats || [];
 
-                  return (
-                    <div key={project.id} className="space-y-0.5">
+                    return (
+                      <div key={`pinned-proj-${project.id}`} className="space-y-0.5">
+                        <div
+                          className={`flex items-center justify-between px-2.5 py-1 text-[14px] font-medium rounded-lg transition-colors group/project ${
+                            isProjectActive
+                              ? "bg-[#383737] text-white"
+                              : "text-white/80 hover:text-white hover:bg-[#222222]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setProjectsOpen((prev) => ({
+                                  ...prev,
+                                  [`pinned-${project.id}`]: !isFolderOpen,
+                                }));
+                              }}
+                              title={isFolderOpen ? "Collapse folder" : "Expand folder"}
+                              className="p-0.5 text-white/80 hover:text-white rounded transition-transform cursor-pointer relative w-5 h-5 flex items-center justify-center shrink-0"
+                            >
+                              <HugeiconsIcon
+                                icon={Folder01Icon}
+                                size={18}
+                                strokeWidth={2}
+                                className="text-white shrink-0 group-hover/project:hidden transition-all"
+                              />
+                              <HugeiconsIcon
+                                icon={ChevronDownIcon}
+                                size={16}
+                                strokeWidth={2.4}
+                                className={`hidden group-hover/project:block text-white shrink-0 transition-transform duration-150 ${
+                                  isFolderOpen ? "rotate-0" : "-rotate-90"
+                                }`}
+                              />
+                            </button>
+
+                            <Link
+                              href={`/projects/${project.id}`}
+                              className="truncate flex-1 hover:text-white text-white/90"
+                            >
+                              {project.name}
+                            </Link>
+                          </div>
+
+                          <ProjectItemActionMenu
+                            projectId={project.id}
+                            projectName={project.name}
+                            projectDescription={project.description}
+                            isPinned={true}
+                            isArchived={!!project.is_archived}
+                            onPinToggle={handleProjectPinToggle}
+                            onEditDetails={handleOpenEditProject}
+                            onArchiveToggle={handleProjectArchiveToggle}
+                            onDelete={handleOpenDeleteProject}
+                          />
+                        </div>
+
+                        {isFolderOpen && projectChats.length > 0 && (
+                          <div className="pl-6 space-y-0.5 animate-in fade-in duration-150">
+                            {projectChats.map((chat) => {
+                              const isChatActive =
+                                pathname === `/chats/${chat.id}` ||
+                                pathname.endsWith(chat.id);
+                              return (
+                                <div
+                                  key={`pinned-pchat-${chat.id}`}
+                                  className={`w-full flex items-center justify-between px-2 py-1 rounded-lg transition-colors group relative ${
+                                    isChatActive
+                                      ? "bg-[#383737] text-white font-medium"
+                                      : "text-white/80 hover:text-white hover:bg-[#222222]"
+                                  }`}
+                                >
+                                  <Link
+                                    href={`/chats/${chat.id}`}
+                                    className="flex items-center gap-2.5 min-w-0 flex-1 py-0.5"
+                                  >
+                                    <span
+                                      className={`w-2 h-2 rounded-full border shrink-0 ${
+                                        isChatActive
+                                          ? "border-white bg-white"
+                                          : "border-white/60"
+                                      }`}
+                                    />
+                                    <span className="truncate text-[14px]">
+                                      {chat.title}
+                                    </span>
+                                  </Link>
+
+                                  <ChatItemActionMenu
+                                    chatId={chat.id}
+                                    chatTitle={chat.title}
+                                    isPinned={!!chat.is_pinned}
+                                    currentProjectId={project.id}
+                                    projects={projects}
+                                    onPinToggle={handlePinToggle}
+                                    onRename={handleOpenRenameChat}
+                                    onAddToProject={handleAddToProject}
+                                    onDelete={handleOpenDeleteChat}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {/* Standalone Pinned Chats */}
+                  {pinnedChats.map((chat) => {
+                    const isChatActive =
+                      pathname === `/chats/${chat.id}` ||
+                      pathname.endsWith(chat.id);
+                    return (
                       <div
-                        className={`flex items-center gap-2.5 px-2.5 py-1 text-[14px] font-medium rounded-lg transition-colors group/project ${
-                          isProjectActive
-                            ? "bg-[#383737] text-white"
+                        key={`pinned-${chat.id}`}
+                        className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-colors group relative ${
+                          isChatActive
+                            ? "bg-[#383737] text-white font-medium"
                             : "text-white/80 hover:text-white hover:bg-[#222222]"
                         }`}
                       >
+                        <Link
+                          href={`/chats/${chat.id}`}
+                          className="flex items-center gap-2.5 min-w-0 flex-1 py-0.5"
+                        >
+                          <span
+                            className={`w-2 h-2 rounded-full border shrink-0 ${
+                              isChatActive
+                                ? "border-white bg-white"
+                                : "border-white/60"
+                            }`}
+                          />
+                          <span className="truncate text-[14px]">
+                            {chat.title}
+                          </span>
+                        </Link>
+
+                        <ChatItemActionMenu
+                          chatId={chat.id}
+                          chatTitle={chat.title}
+                          isPinned={true}
+                          currentProjectId={chat.project_id}
+                          projects={projects}
+                          onPinToggle={handlePinToggle}
+                          onRename={handleOpenRenameChat}
+                          onAddToProject={handleAddToProject}
+                          onDelete={handleOpenDeleteChat}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Regular Projects Section */}
+          <div>
+            <div className="flex items-center justify-between px-2 py-0.5">
+              <span className="text-[13px] font-semibold text-white/80">
+                Projects
+              </span>
+            </div>
+
+            <div className="mt-0.5 space-y-0.5">
+              {regularProjects.map((project) => {
+                const isFolderOpen = projectsOpen[project.id] ?? true;
+                const isProjectActive =
+                  pathname === `/projects/${project.id}` ||
+                  pathname.startsWith(`/projects/${project.id}/`);
+                const projectChats = project.chats || [];
+
+                return (
+                  <div key={project.id} className="space-y-0.5">
+                    <div
+                      className={`flex items-center justify-between px-2.5 py-1 text-[14px] font-medium rounded-lg transition-colors group/project ${
+                        isProjectActive
+                          ? "bg-[#383737] text-white"
+                          : "text-white/80 hover:text-white hover:bg-[#222222]"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -252,13 +620,23 @@ export default function Sidebar({ initialProjects, initialChats }: SidebarProps)
                             }));
                           }}
                           title={isFolderOpen ? "Collapse folder" : "Expand folder"}
-                          className="p-0.5 text-white/80 hover:text-white rounded transition-transform cursor-pointer"
+                          className="p-0.5 text-white/80 hover:text-white rounded transition-transform cursor-pointer relative w-5 h-5 flex items-center justify-center shrink-0"
                         >
+                          {/* Default folder icon (hidden on hover) */}
                           <HugeiconsIcon
                             icon={Folder01Icon}
                             size={18}
                             strokeWidth={2}
-                            className="text-white shrink-0"
+                            className="text-white shrink-0 group-hover/project:hidden transition-all"
+                          />
+                          {/* Minimize / Expand chevron icon (shown on hover) */}
+                          <HugeiconsIcon
+                            icon={ChevronDownIcon}
+                            size={16}
+                            strokeWidth={2.4}
+                            className={`hidden group-hover/project:block text-white shrink-0 transition-transform duration-150 ${
+                              isFolderOpen ? "rotate-0" : "-rotate-90"
+                            }`}
                           />
                         </button>
 
@@ -270,22 +648,37 @@ export default function Sidebar({ initialProjects, initialChats }: SidebarProps)
                         </Link>
                       </div>
 
-                      {isFolderOpen && projectChats.length > 0 && (
-                        <div className="pl-6 space-y-0.5 animate-in fade-in duration-150">
-                          {projectChats.map((chat) => {
-                            const isChatActive =
-                              pathname === `/chats/${chat.id}` ||
-                              pathname.endsWith(chat.id);
-                            return (
+                      <ProjectItemActionMenu
+                        projectId={project.id}
+                        projectName={project.name}
+                        projectDescription={project.description}
+                        isPinned={false}
+                        isArchived={!!project.is_archived}
+                        onPinToggle={handleProjectPinToggle}
+                        onEditDetails={handleOpenEditProject}
+                        onArchiveToggle={handleProjectArchiveToggle}
+                        onDelete={handleOpenDeleteProject}
+                      />
+                    </div>
+
+                    {isFolderOpen && projectChats.length > 0 && (
+                      <div className="pl-6 space-y-0.5 animate-in fade-in duration-150">
+                        {projectChats.map((chat) => {
+                          const isChatActive =
+                            pathname === `/chats/${chat.id}` ||
+                            pathname.endsWith(chat.id);
+                          return (
+                            <div
+                              key={chat.id}
+                              className={`w-full flex items-center justify-between px-2 py-1 rounded-lg transition-colors group relative ${
+                                isChatActive
+                                  ? "bg-[#383737] text-white font-medium"
+                                  : "text-white/80 hover:text-white hover:bg-[#222222]"
+                              }`}
+                            >
                               <Link
                                 href={`/chats/${chat.id}`}
-                                key={chat.id}
-                                type="button"
-                                className={`w-full flex items-center gap-2.5 px-2 py-1 rounded-lg transition-colors text-left ${
-                                  isChatActive
-                                    ? "bg-[#383737] text-white font-medium"
-                                    : "text-white/80 hover:text-white hover:bg-[#222222]"
-                                }`}
+                                className="flex items-center gap-2.5 min-w-0 flex-1 py-0.5"
                               >
                                 <span
                                   className={`w-2 h-2 rounded-full border shrink-0 ${
@@ -298,15 +691,27 @@ export default function Sidebar({ initialProjects, initialChats }: SidebarProps)
                                   {chat.title}
                                 </span>
                               </Link>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+
+                              <ChatItemActionMenu
+                                chatId={chat.id}
+                                chatTitle={chat.title}
+                                isPinned={!!chat.is_pinned}
+                                currentProjectId={project.id}
+                                projects={projects}
+                                onPinToggle={handlePinToggle}
+                                onRename={handleOpenRenameChat}
+                                onAddToProject={handleAddToProject}
+                                onDelete={handleOpenDeleteChat}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* Chats and tasks Section */}
@@ -344,23 +749,38 @@ export default function Sidebar({ initialProjects, initialChats }: SidebarProps)
                     pathname === `/chats/${chat.id}` ||
                     pathname.endsWith(chat.id);
                   return (
-                    <Link
-                      href={`/chats/${chat.id}`}
+                    <div
                       key={chat.id}
-                      type="button"
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-1 rounded-lg transition-colors text-left ${
+                      className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg transition-colors group relative ${
                         isActive
                           ? "bg-[#383737] text-white font-medium"
                           : "text-white/80 hover:text-white hover:bg-[#222222]"
                       }`}
                     >
-                      <span
-                        className={`w-2.5 h-2.5 rounded-full border shrink-0 ${
-                          isActive ? "border-white bg-white" : "border-white/60"
-                        }`}
+                      <Link
+                        href={`/chats/${chat.id}`}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 py-0.5"
+                      >
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full border shrink-0 ${
+                            isActive ? "border-white bg-white" : "border-white/60"
+                          }`}
+                        />
+                        <span className="truncate text-[14px]">{chat.title}</span>
+                      </Link>
+
+                      <ChatItemActionMenu
+                        chatId={chat.id}
+                        chatTitle={chat.title}
+                        isPinned={!!chat.is_pinned}
+                        currentProjectId={chat.project_id}
+                        projects={projects}
+                        onPinToggle={handlePinToggle}
+                        onRename={handleOpenRenameChat}
+                        onAddToProject={handleAddToProject}
+                        onDelete={handleOpenDeleteChat}
                       />
-                      <span className="truncate text-[14px]">{chat.title}</span>
-                    </Link>
+                    </div>
                   );
                 })}
 
@@ -473,6 +893,46 @@ export default function Sidebar({ initialProjects, initialChats }: SidebarProps)
         onClose={closeSettings}
         activeTab={settingsTab}
         onTabChange={handleSettingsTabChange}
+      />
+
+      {/* Rename Chat Modal */}
+      <RenameModal
+        isOpen={renameChatModal.isOpen}
+        onClose={() => setRenameChatModal({ isOpen: false, chatId: "", currentTitle: "" })}
+        currentTitle={renameChatModal.currentTitle}
+        title="Rename Chat"
+        onSave={handleConfirmRenameChat}
+      />
+
+      {/* Edit Project Details Modal */}
+      <EditProjectDetailsModal
+        isOpen={editProjectModal.isOpen}
+        onClose={() => setEditProjectModal({ isOpen: false, projectId: "", name: "", description: "" })}
+        initialName={editProjectModal.name}
+        initialDescription={editProjectModal.description}
+        onSave={handleConfirmEditProject}
+      />
+
+      {/* Confirm Delete Chat Modal */}
+      <ConfirmModal
+        isOpen={confirmDeleteChatModal.isOpen}
+        onClose={() => setConfirmDeleteChatModal({ isOpen: false, chatId: "", title: "" })}
+        onConfirm={handleConfirmDeleteChat}
+        title="Delete chat?"
+        description={`Are you sure you want to delete "${confirmDeleteChatModal.title}"? This cannot be undone.`}
+        confirmLabel="Delete"
+        isDestructive={true}
+      />
+
+      {/* Confirm Delete Project Modal */}
+      <ConfirmModal
+        isOpen={confirmDeleteProjectModal.isOpen}
+        onClose={() => setConfirmDeleteProjectModal({ isOpen: false, projectId: "", name: "" })}
+        onConfirm={handleConfirmDeleteProject}
+        title="Delete project?"
+        description={`Are you sure you want to delete "${confirmDeleteProjectModal.name}" and all its associated chats? This cannot be undone.`}
+        confirmLabel="Delete"
+        isDestructive={true}
       />
     </>
   );

@@ -158,6 +158,42 @@ class RabbitMQConnection:
         await queue.consume(_process_message)
         logger.info("rabbitmq_subscribed", routing_key=routing_key, queue=q_name)
 
+    async def subscribe_stream(
+        self,
+        routing_key: str,
+        handler: Callable[[dict[str, Any]], Coroutine],
+    ) -> tuple[Any, str]:
+        """Subscribe to transient streaming events using an exclusive auto-delete queue."""
+        if not self._channel or not self._exchange:
+            raise RuntimeError("RabbitMQ not connected")
+
+        queue = await self._channel.declare_queue(exclusive=True, auto_delete=True)
+        await queue.bind(self._exchange, routing_key=routing_key)
+
+        async def _process_message(message: aio_pika.IncomingMessage) -> None:
+            async with message.process():
+                try:
+                    data = json.loads(message.body.decode())
+                    await handler(data)
+                except Exception as e:
+                    logger.error(
+                        "rabbitmq_stream_handler_error",
+                        routing_key=routing_key,
+                        error=str(e),
+                    )
+
+        consumer_tag = await queue.consume(_process_message)
+        return queue, consumer_tag
+
+    async def unsubscribe_stream(self, queue: Any, consumer_tag: str) -> None:
+        """Cancel consumer and clean up a transient stream queue."""
+        with suppress(Exception):
+            if queue and consumer_tag:
+                await queue.cancel(consumer_tag)
+        with suppress(Exception):
+            if queue:
+                await queue.delete(if_unused=False, if_empty=False)
+
     # ── RPC (Request-Reply) ──────────────────────────────────────────
 
     async def register_rpc(

@@ -19,7 +19,7 @@ export default function LoginPage() {
           href="/"
           className="inline-flex items-center gap-2.5 group cursor-pointer"
         >
-          {/* Claude 14-point terracotta starburst */}
+          {/* Tessa 14-point terracotta starburst */}
           <svg
             width="22"
             height="22"
@@ -35,7 +35,7 @@ export default function LoginPage() {
             />
           </svg>
           <span className="text-[20px] tracking-tight font-medium text-[#f1ede6]">
-            Claude
+            Tessa
           </span>
         </Link>
       </header>

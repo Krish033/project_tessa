@@ -8,13 +8,21 @@ import SetProjectInstructionsModal from "@/components/shared/SetProjectInstructi
 import ContextMenu from "@/components/shared/ContextMenu";
 import AddTextContentModal from "@/components/shared/AddTextContentModal";
 import ProjectMemoryModal from "@/components/shared/ProjectMemoryModal";
-import { useProject, useUpdateProject, useCreateChat } from "@/lib/hooks";
+import ProjectItemActionMenu from "@/components/shared/ProjectItemActionMenu";
+import EditProjectDetailsModal from "@/components/shared/EditProjectDetailsModal";
+import ConfirmModal from "@/components/shared/ConfirmModal";
+import ModelSelector from "@/components/shared/ModelSelector";
+import {
+  useProject,
+  useUpdateProject,
+  useDeleteProject,
+  useCreateChat,
+} from "@/lib/hooks";
 import {
   Add01Icon,
   Mic01Icon,
   ArrowDown01Icon,
   AudioWaveformIcon,
-  MoreHorizontalIcon,
   User02Icon,
 } from "@hugeicons/core-free-icons";
 
@@ -24,14 +32,27 @@ function ProjectDetailContent() {
   const projectId = (params?.projectId as string) || "";
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [prompt, setPrompt] = useState("");
-  const [activeMode, setActiveMode] = useState<"Chat" | "Cowork">("Chat");
+  const [selectedModel, setSelectedModel] = useState<string>("");
   const [isInstructionsOpen, setIsInstructionsOpen] = useState(false);
   const [isContextOpen, setIsContextOpen] = useState(false);
   const [isAddTextOpen, setIsAddTextOpen] = useState(false);
   const [isMemoryOpen, setIsMemoryOpen] = useState(false);
 
+  // Edit / Delete Project modals
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [deleteConfirmState, setDeleteConfirmState] = useState<{
+    isOpen: boolean;
+    projectId: string;
+    projectName: string;
+  }>({
+    isOpen: false,
+    projectId: "",
+    projectName: "",
+  });
+
   const { data: project, isLoading } = useProject(projectId);
   const updateProjectMutation = useUpdateProject();
+  const deleteProjectMutation = useDeleteProject();
   const createChatMutation = useCreateChat();
 
   const handleStartChat = async () => {
@@ -42,9 +63,8 @@ function ProjectDetailContent() {
       const newChat = await createChatMutation.mutateAsync({
         title: userPrompt.slice(0, 40),
         project_id: projectId,
-        initial_message: userPrompt,
       });
-      router.push(`/chats/${newChat.id}`);
+      router.push(`/chats/${newChat.id}?prompt=${encodeURIComponent(userPrompt)}`);
     } catch (err) {
       console.error("Failed to start chat in project", err);
     }
@@ -54,6 +74,8 @@ function ProjectDetailContent() {
   const projectDesc = project?.description || "No description provided.";
   const instructionsText = project?.instructions || "";
   const recentChats = project?.chats || [];
+  const isPinned = !!project?.is_pinned;
+  const isArchived = !!project?.is_archived;
 
   return (
     <div className="min-h-full flex-1 bg-[#141414] text-white font-mono select-none px-6 py-6 md:px-12 md:py-8 overflow-y-auto">
@@ -68,25 +90,37 @@ function ProjectDetailContent() {
           </p>
         </div>
 
-        {/* Right Corner Fold Icon & More Actions */}
-        <div className="flex items-center gap-3 shrink-0 pt-1">
-          {/* Folded paper corner icon */}
-          <div className="w-5 h-5 flex items-center justify-center">
-            <svg
-              className="w-5 h-5 text-white fill-white"
-              viewBox="0 0 24 24"
-            >
-              <path d="M4 4h10l6 6v10H4V4z" />
-            </svg>
-          </div>
-
-          <button
-            type="button"
-            className="p-1 text-[#888888] hover:text-white transition-colors"
-            title="Project options"
-          >
-            <HugeiconsIcon icon={MoreHorizontalIcon} size={20} strokeWidth={2} />
-          </button>
+        {/* Right Corner: Project Actions Menu (Pin/Unpin, Edit details, Archive, Delete) */}
+        <div className="flex items-center gap-2 shrink-0 pt-1">
+          <ProjectItemActionMenu
+            projectId={projectId}
+            projectName={projectName}
+            projectDescription={projectDesc}
+            isPinned={isPinned}
+            isArchived={isArchived}
+            onPinToggle={(pId, currentPinned) => {
+              updateProjectMutation.mutate({
+                id: pId,
+                data: { is_pinned: !currentPinned },
+              });
+            }}
+            onEditDetails={() => {
+              setIsEditModalOpen(true);
+            }}
+            onArchiveToggle={(pId, currentArchived) => {
+              updateProjectMutation.mutate({
+                id: pId,
+                data: { is_archived: !currentArchived },
+              });
+            }}
+            onDelete={(pId, name) => {
+              setDeleteConfirmState({
+                isOpen: true,
+                projectId: pId,
+                projectName: name,
+              });
+            }}
+          />
         </div>
       </div>
 
@@ -115,68 +149,52 @@ function ProjectDetailContent() {
 
             {/* Bottom Input Controls */}
             <div className="flex items-center justify-between pt-2 mt-1">
-              {/* Left Controls: Add button + Mode Switcher */}
+              {/* Left Controls: Add button + Chat indicator */}
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  className="w-7 h-7 rounded-lg bg-transparent hover:bg-[#282828] text-[#8e8e8e] hover:text-white flex items-center justify-center transition-colors"
+                  className="w-7 h-7 rounded-lg bg-transparent hover:bg-[#282828] text-[#8e8e8e] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                   title="Add attachment"
                 >
                   <HugeiconsIcon icon={Add01Icon} size={17} strokeWidth={2.2} />
                 </button>
 
-                {/* Chat / Cowork pill toggle */}
-                <div className="flex items-center bg-[#151515] p-0.5 rounded-lg border border-[#2b2b2b] text-[12px]">
-                  <button
-                    type="button"
-                    onClick={() => setActiveMode("Chat")}
-                    className={`px-2.5 py-0.5 rounded-md transition-colors ${
-                      activeMode === "Chat"
-                        ? "bg-[#2c2c2c] text-white font-medium shadow-sm"
-                        : "text-[#7f7f7f] hover:text-white"
-                    }`}
-                  >
-                    Chat
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveMode("Cowork")}
-                    className={`px-2.5 py-0.5 rounded-md transition-colors ${
-                      activeMode === "Cowork"
-                        ? "bg-[#2c2c2c] text-white font-medium shadow-sm"
-                        : "text-[#7f7f7f] hover:text-white"
-                    }`}
-                  >
-                    Cowork
-                  </button>
+                <div className="flex items-center bg-[#151515] px-2.5 py-0.5 rounded-lg border border-[#2b2b2b] text-[12px] text-white font-medium shadow-sm">
+                  Chat
                 </div>
               </div>
 
-              {/* Right Controls: Model picker + Voice buttons */}
+              {/* Right Controls: Dynamic Model picker + Voice buttons */}
               <div className="flex items-center gap-2.5 text-[#888888]">
-                <button
-                  type="button"
-                  className="flex items-center gap-1.5 px-2 py-1 rounded-lg hover:bg-[#282828] hover:text-white transition-colors text-[12px]"
-                >
-                  <span className="font-medium text-[#cccccc]">Sonnet 3.5</span>
-                  <span className="text-[#777777] text-[11px]">Medium</span>
-                </button>
+                <ModelSelector
+                  selectedModelName={selectedModel}
+                  onSelect={(modelName) => setSelectedModel(modelName)}
+                />
 
                 <button
                   type="button"
-                  className="flex items-center gap-0.5 p-1 rounded-lg hover:bg-[#282828] text-[#8e8e8e] hover:text-white transition-colors"
+                  className="flex items-center gap-0.5 p-1 rounded-lg hover:bg-[#282828] text-[#8e8e8e] hover:text-white transition-colors cursor-pointer"
                   title="Voice input"
                 >
                   <HugeiconsIcon icon={Mic01Icon} size={15} strokeWidth={2} />
-                  <HugeiconsIcon icon={ArrowDown01Icon} size={11} strokeWidth={2.5} className="text-[#666666]" />
+                  <HugeiconsIcon
+                    icon={ArrowDown01Icon}
+                    size={11}
+                    strokeWidth={2.5}
+                    className="text-[#666666]"
+                  />
                 </button>
 
                 <button
                   type="button"
-                  className="p-1 rounded-lg hover:bg-[#282828] text-[#8e8e8e] hover:text-white transition-colors"
+                  className="p-1 rounded-lg hover:bg-[#282828] text-[#8e8e8e] hover:text-white transition-colors cursor-pointer"
                   title="Start live voice"
                 >
-                  <HugeiconsIcon icon={AudioWaveformIcon} size={16} strokeWidth={2} />
+                  <HugeiconsIcon
+                    icon={AudioWaveformIcon}
+                    size={16}
+                    strokeWidth={2}
+                  />
                 </button>
               </div>
             </div>
@@ -189,7 +207,9 @@ function ProjectDetailContent() {
             </h2>
 
             {recentChats.length === 0 ? (
-              <p className="text-[13px] text-[#666666]">No chats in this project yet.</p>
+              <p className="text-[13px] text-[#666666]">
+                No chats in this project yet.
+              </p>
             ) : (
               <div className="space-y-1">
                 {recentChats.map((chat) => (
@@ -218,7 +238,9 @@ function ProjectDetailContent() {
           {/* Instructions Box */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-[13.5px] font-semibold text-white">Instructions</span>
+              <span className="text-[13.5px] font-semibold text-white">
+                Instructions
+              </span>
               <button
                 type="button"
                 onClick={() => setIsInstructionsOpen(true)}
@@ -229,7 +251,8 @@ function ProjectDetailContent() {
               </button>
             </div>
             <p className="text-[12px] text-[#777777] leading-relaxed">
-              {instructionsText || "Add instructions to tailor Claude's responses"}
+              {instructionsText ||
+                "Add instructions to tailor Tessa's responses"}
             </p>
           </div>
 
@@ -237,7 +260,9 @@ function ProjectDetailContent() {
           <div className="space-y-1.5 pt-1 border-t border-[#232323]">
             <div className="flex items-center justify-between pt-2">
               <div className="flex items-center gap-2">
-                <span className="text-[13.5px] font-semibold text-white">Memory</span>
+                <span className="text-[13.5px] font-semibold text-white">
+                  Memory
+                </span>
                 <span className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-md bg-[#242424] text-[#8e8e8e] border border-[#303030]">
                   <HugeiconsIcon icon={User02Icon} size={11} strokeWidth={2} />
                   <span>Only you</span>
@@ -259,21 +284,20 @@ function ProjectDetailContent() {
           {/* Context Section */}
           <div className="space-y-2.5 pt-1 border-t border-[#232323]">
             {/* Hidden file input */}
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              className="hidden"
-            />
+            <input ref={fileInputRef} type="file" multiple className="hidden" />
 
             <div className="flex items-center justify-between pt-2 relative">
-              <span className="text-[13.5px] font-semibold text-white">Context</span>
+              <span className="text-[13.5px] font-semibold text-white">
+                Context
+              </span>
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setIsContextOpen(!isContextOpen)}
                   className={`p-1 rounded text-[#888888] hover:text-white transition-colors cursor-pointer ${
-                    isContextOpen ? "text-white bg-[#252525]" : "hover:bg-[#252525]"
+                    isContextOpen
+                      ? "text-white bg-[#252525]"
+                      : "hover:bg-[#252525]"
                   }`}
                   title="Add context"
                 >
@@ -340,6 +364,38 @@ function ProjectDetailContent() {
         }}
       />
 
+      {/* Edit Project Details Modal */}
+      <EditProjectDetailsModal
+        isOpen={isEditModalOpen}
+        onClose={() => setIsEditModalOpen(false)}
+        initialName={projectName}
+        initialDescription={projectDesc}
+        onSave={async ({ name, description }) => {
+          await updateProjectMutation.mutateAsync({
+            id: projectId,
+            data: { name, description },
+          });
+          setIsEditModalOpen(false);
+        }}
+      />
+
+      {/* Delete Confirmation Modal */}
+      <ConfirmModal
+        isOpen={deleteConfirmState.isOpen}
+        onClose={() =>
+          setDeleteConfirmState({ isOpen: false, projectId: "", projectName: "" })
+        }
+        title="Delete project?"
+        description={`Are you sure you want to delete "${deleteConfirmState.projectName}"? All chats within this project will be permanently removed.`}
+        confirmLabel="Delete"
+        isDestructive={true}
+        onConfirm={async () => {
+          await deleteProjectMutation.mutateAsync(deleteConfirmState.projectId);
+          setDeleteConfirmState({ isOpen: false, projectId: "", projectName: "" });
+          router.push("/projects");
+        }}
+      />
+
       {/* Add Text Content Modal */}
       <AddTextContentModal
         isOpen={isAddTextOpen}
@@ -353,6 +409,7 @@ function ProjectDetailContent() {
       <ProjectMemoryModal
         isOpen={isMemoryOpen}
         onClose={() => setIsMemoryOpen(false)}
+        projectId={projectId}
       />
     </div>
   );

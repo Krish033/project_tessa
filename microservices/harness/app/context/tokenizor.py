@@ -1,50 +1,96 @@
+import asyncio
 import logging
-from typing import List, Optional, Any
+from typing import Any, List, Optional
+
+from sqlalchemy import select
 
 from shared.config.config import config
+from shared.config.database import AsyncSessionLocal
+from shared.database.models import Setting
 
 logger = logging.getLogger(__name__)
 
 try:
-    from tokenizers import Tokenizer as HFTokenizer
-    _TOKENIZERS_AVAILABLE = True
+    from transformers import AutoTokenizer
+    _TRANSFORMERS_AVAILABLE = True
 except ImportError:
-    _TOKENIZERS_AVAILABLE = False
+    AutoTokenizer = None  # type: ignore[assignment]
+    _TRANSFORMERS_AVAILABLE = False
 
 
 class Tokenizer:
+    """Counts tokens for context budget management using HuggingFace AutoTokenizer
+    initialized from the LLM configuration in the PostgreSQL settings table.
+    Falls back to a character-based heuristic (~4 chars/token) if unavailable.
     """
-    Counts tokens for context budget management.
-    Uses the fast Qwen tokenizer via HuggingFace tokenizers when available,
-    otherwise falls back to a character-based heuristic (~4 chars/token).
-    """
 
-    _hf_tokenizer: Optional[Any] = None
-    _init_attempted: bool = False
+    def __init__(self) -> None:
+        self.model_id: Optional[str] = None
+        self.max_tokens: int = config.MAX_MODEL_TOKENS
+        self._hf_tokenizer: Optional[Any] = None
+        self._init_attempted: bool = False
 
-    def __init__(self, model_id: str = "Qwen/Qwen2.5-1.5B"):
-        self.model_id = model_id
-        self.max_tokens = config.MAX_MODEL_TOKENS
-        if not Tokenizer._init_attempted:
-            Tokenizer._init_attempted = True
-            self._load_tokenizer()
+    async def init_from_db(self) -> None:
+        """Load the configured LLM model_name from the settings table and initialize AutoTokenizer."""
+        self._init_attempted = True
+        try:
+            async with AsyncSessionLocal() as session:
+                stmt = (
+                    select(Setting)
+                    .where(Setting.category == "llm")
+                    .order_by(Setting.created_at.asc())
+                )
+                result = await session.execute(stmt)
+                records = result.scalars().all()
 
-    def _load_tokenizer(self) -> None:
-        if not _TOKENIZERS_AVAILABLE:
+            if not records:
+                logger.warning("No LLM configuration found in settings table for tokenizer.")
+                return
+
+            chosen = None
+            for record in records:
+                val = record.value or {}
+                if val.get("is_default"):
+                    chosen = val
+                    break
+            if chosen is None:
+                chosen = records[0].value or {}
+
+            model_name = (chosen.get("model_name") or "").strip()
+            if not model_name:
+                logger.warning("Configured LLM in settings table has no model_name.")
+                return
+
+            self.model_id = model_name
+            if chosen.get("max_tokens"):
+                try:
+                    self.max_tokens = int(chosen["max_tokens"])
+                except (TypeError, ValueError):
+                    pass
+
+            await asyncio.to_thread(self._load_tokenizer, model_name)
+        except Exception as exc:
+            logger.warning(f"Failed to initialize tokenizer from settings table: {exc}")
+
+    def _load_tokenizer(self, model_id: str) -> None:
+        if not _TRANSFORMERS_AVAILABLE or AutoTokenizer is None:
+            logger.warning("transformers.AutoTokenizer is not available; using fallback heuristic.")
             return
         try:
-            Tokenizer._hf_tokenizer = HFTokenizer.from_pretrained(self.model_id)
-        except Exception as e:
-            logger.debug(f"Could not load '{self.model_id}' tokenizer, using fallback: {e}")
+            self._hf_tokenizer = AutoTokenizer.from_pretrained(model_id)
+            logger.info(f"Loaded AutoTokenizer for '{model_id}'")
+        except Exception as exc:
+            logger.warning(f"Could not load AutoTokenizer for '{model_id}', using fallback: {exc}")
+            self._hf_tokenizer = None
 
     def count(self, text: Optional[str]) -> int:
         """Return token count for text."""
         if not text:
             return 0
 
-        if Tokenizer._hf_tokenizer is not None:
+        if self._hf_tokenizer is not None:
             try:
-                return len(Tokenizer._hf_tokenizer.encode(text).ids)
+                return len(self._hf_tokenizer.encode(text))
             except Exception:
                 pass
 
@@ -61,7 +107,7 @@ class Tokenizer:
 
     def enforce_budget(self, messages: List[dict], headroom: int = 10_000) -> List[dict]:
         """Drop oldest non-system messages until total tokens fit within model budget."""
-        budget = self.max_tokens - headroom
+        budget = max(1000, self.max_tokens - headroom)
         while True:
             total = self.count_messages(messages)
             if total <= budget:

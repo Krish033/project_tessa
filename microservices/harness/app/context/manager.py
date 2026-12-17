@@ -15,7 +15,7 @@ class ContextManager:
 
     def __init__(
         self,
-        conversation_id: Optional[str] = None,
+        conversation_id: str,
         llm=None,
         data_pipeline: Optional[DataPipeline] = None,
         summarizer: Optional[Summarizer] = None,
@@ -23,11 +23,13 @@ class ContextManager:
         ltm: Optional[LongTermMemoryManager] = None,
         persist: bool = False,
     ):
-        self.conversation_id = conversation_id or "1fb369f7-4299-439d-8ec7-4775751a5f5b"
+        if not conversation_id:
+            raise ValueError("conversation_id (chat_id) is required")
+        self.conversation_id = conversation_id
         self.llm = llm
         self.persist = persist
         self.data_pipeline = data_pipeline or (DataPipeline() if persist else None)
-        self.summarizer = summarizer or (Summarizer(llm) if llm else None)
+        self.summarizer = summarizer or Summarizer(llm)
         self.tr = retriever or ToolRetriever()
         self.ltm = ltm or LongTermMemoryManager()
 
@@ -58,12 +60,29 @@ class ContextManager:
     async def build(self) -> List[Dict[str, str]]:
         prompt = self.get_latest_user_prompt()
 
+        # 0. Load latest summary from DB and slice already-summarized messages
+        if self.summarizer and not self.loaded_summary:
+            saved_summary, last_msg_id = await self.summarizer.load_latest_summary(self.conversation_id)
+            if saved_summary:
+                self.loaded_summary = saved_summary
+            if last_msg_id and self.ctx:
+                for idx, msg in enumerate(self.ctx):
+                    if str(msg.get("id", "")) == str(last_msg_id):
+                        self.ctx = self.ctx[idx + 1 :]
+                        break
+
         # 1. Retrieve tools and relevant memories
         tools = await self.tr.aretrieve(prompt) if prompt else []
-        ltm_records = await self.ltm.get_memories(self.conversation_id, query=prompt) if prompt else []
+        ltm_records = await self.ltm.get_memories("global", query=prompt) if prompt else []
         ltm_facts = [m.content for m in ltm_records if getattr(m, "content", None)]
 
-        # 2. Compose system message
+        # 2. Schedule non-blocking background compaction if ctx >= COMPACTION_TRIGGER
+        if self.summarizer:
+            self.ctx, self.loaded_summary = await self.summarizer.maybe_compact(
+                self.ctx, self.conversation_id, self.loaded_summary
+            )
+
+        # 3. Compose system message
         system_parts = []
         if self.loaded_summary:
             system_parts.append(f"Previous conversation summary:\n{self.loaded_summary}")
@@ -71,12 +90,6 @@ class ContextManager:
             system_parts.append("Relevant long-term memory:\n" + "\n".join(f"- {f}" for f in ltm_facts))
         system_parts.append(SYSTEM_PROMPT)
         system_parts.append(f"Available Tools:\n{json.dumps(tools, indent=2) if tools else '[]'}")
-
-        # 3. Compact history if needed
-        if self.summarizer:
-            self.ctx, self.loaded_summary = await self.summarizer.maybe_compact(
-                self.ctx, self.conversation_id, self.loaded_summary
-            )
 
         # 4. Assemble ChatML messages
         messages = [{"role": "system", "content": "\n\n".join(system_parts)}]

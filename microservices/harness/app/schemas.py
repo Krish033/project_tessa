@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 class AgentRunRequest(BaseModel):
     """Request payload to execute the autonomous agent loop."""
     prompt: str = Field(..., description="User prompt or task for the agent to execute")
-    conversation_id: Optional[str] = Field(None, description="Optional conversation UUID reference")
+    conversation_id: str = Field(..., description="Chat/Conversation UUID reference")
     history: Optional[List[Dict[str, str]]] = Field(
         default=None,
         description="Optional prior conversation messages [{'role': 'user'|'assistant', 'content': '...'}] provided by Gateway",
@@ -18,6 +18,7 @@ class AgentRunResponse(BaseModel):
     status: str = "success"
     conversation_id: Optional[str] = None
     answer: str
+    context: List[Dict[str, str]] = Field(default_factory=list)
     iterations: int = 1
     tool_calls: List[Dict[str, Any]] = Field(default_factory=list)
 

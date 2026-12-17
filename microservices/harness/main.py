@@ -13,6 +13,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from microservices.harness.app.context.manager import ContextManager
+from microservices.harness.app.context.tokenizor import tokenizer
 from microservices.harness.app.loop import AgentLoop, DEFAULT_FALLBACK_ANSWER
 from microservices.harness.app.schemas import (
     AgentRunRequest,
@@ -46,17 +47,51 @@ executor = ToolExecutor(
 
 # ── Core Agent Runner Logic ──────────────────────────────────────────
 
+class RabbitMQLLM:
+    """Async LLM adapter that invokes intelligence.ask over RabbitMQ RPC."""
+
+    def __init__(self, prompt: str = "") -> None:
+        self.prompt = prompt
+
+    async def arun(self, messages: list[dict[str, str]]) -> str:
+        rabbit = get_rabbitmq()
+        res = await rabbit.rpc_call(
+            "intelligence.ask",
+            {
+                "prompt": self.prompt,
+                "history": messages,
+            },
+            timeout=120.0,
+        )
+        if res.get("status") == "error" or res.get("error"):
+            raise RuntimeError(res.get("error") or "Intelligence service error")
+        return res.get("answer") or ""
+
+
 async def execute_agent_job(payload_data: dict[str, Any]) -> dict[str, Any]:
-    """Execute the harness agent loop for a prompt.
+    """Execute the harness AgentLoop for a prompt via RabbitMQ (intelligence.ask).
 
     Data/conversations remain owned by Gateway.
     """
     prompt = payload_data.get("prompt", "")
-    conversation_id = payload_data.get("conversation_id")
+    conversation_id = payload_data.get("conversation_id") or payload_data.get("chat_id")
     history = payload_data.get("history") or []
     max_iterations = payload_data.get("max_iterations", 10)
+    stream_id = payload_data.get("stream_id")
 
-    context_manager = ContextManager(conversation_id=conversation_id)
+    if not conversation_id:
+        return {
+            "status": "error",
+            "conversation_id": None,
+            "answer": "conversation_id (chat_id) is required.",
+            "error": "conversation_id (chat_id) is required.",
+            "context": [],
+            "iterations": 0,
+            "tool_calls": [],
+            "stream_id": stream_id,
+        }
+
+    context_manager = ContextManager(conversation_id=str(conversation_id))
 
     # Populate context with history sent from Gateway
     for item in history:
@@ -66,23 +101,59 @@ async def execute_agent_job(payload_data: dict[str, Any]) -> dict[str, Any]:
             "content": item.get("content", ""),
         })
 
+    rabbit = get_rabbitmq()
     agent = AgentLoop(
         ctx=context_manager,
-        llm=None,  # LLM step intentionally deferred
+        llm=RabbitMQLLM(prompt=prompt),
         executor=executor,
         max_iterations=max_iterations,
         verbose=settings.debug,
     )
 
-    answer = await agent.run(prompt)
+    try:
+        logger.info(
+            "harness_running_agent_loop",
+            conversation_id=conversation_id,
+            stream_id=stream_id,
+        )
+        answer = await agent.run(prompt)
 
-    return {
-        "status": "success",
-        "conversation_id": conversation_id,
-        "answer": answer,
-        "iterations": 1,
-        "tool_calls": [],
-    }
+        if stream_id:
+            await rabbit.publish_event(
+                f"harness.stream.{stream_id}",
+                {"stream_id": stream_id, "delta": answer, "done": False},
+            )
+            await rabbit.publish_event(
+                f"harness.stream.{stream_id}",
+                {"stream_id": stream_id, "delta": "", "done": True, "answer": answer},
+            )
+
+        return {
+            "status": "success",
+            "conversation_id": conversation_id,
+            "answer": answer,
+            "context": agent.last_context,
+            "iterations": 1,
+            "tool_calls": [],
+            "stream_id": stream_id,
+        }
+    except Exception as exc:
+        logger.error("harness_agent_loop_failed", conversation_id=conversation_id, error=str(exc))
+        if stream_id:
+            await rabbit.publish_event(
+                f"harness.stream.{stream_id}",
+                {"stream_id": stream_id, "delta": "", "done": True, "error": str(exc)},
+            )
+        return {
+            "status": "error",
+            "conversation_id": conversation_id,
+            "answer": f"Agent error: {exc}",
+            "error": str(exc),
+            "context": agent.last_context,
+            "iterations": 1,
+            "tool_calls": [],
+            "stream_id": stream_id,
+        }
 
 
 async def execute_tool_job(payload_data: dict[str, Any]) -> dict[str, Any]:
@@ -116,6 +187,41 @@ async def list_tools_job(_d: dict[str, Any]) -> dict[str, Any]:
     return {"tools": get_registered_tools_info()}
 
 
+async def get_context_job(payload_data: dict[str, Any]) -> dict[str, Any]:
+    """Build and return the current context for a conversation_id (temporary endpoint)."""
+    conversation_id = payload_data.get("conversation_id") or payload_data.get("chat_id")
+    history = payload_data.get("history") or []
+
+    if not conversation_id:
+        return {"status": "error", "error": "conversation_id (chat_id) is required", "context": []}
+
+    context_manager = ContextManager(conversation_id=str(conversation_id))
+    for item in history:
+        context_manager.ctx.append({
+            "id": item.get("id", ""),
+            "role": item.get("role", "user"),
+            "content": item.get("content", ""),
+        })
+
+    built_context = await context_manager.build()
+    total_tokens = tokenizer.count_messages(built_context)
+    context_with_tokens = [
+        {
+            "role": m.get("role", ""),
+            "content": m.get("content", ""),
+            "tokens": tokenizer.count(m.get("content", "")),
+        }
+        for m in built_context
+    ]
+    return {
+        "status": "success",
+        "conversation_id": str(conversation_id),
+        "context": context_with_tokens,
+        "token_count": total_tokens,
+        "max_tokens": tokenizer.max_tokens,
+    }
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     configure_logging(debug=settings.debug)
@@ -124,6 +230,10 @@ async def lifespan(app: FastAPI):
     # Load tool definitions into registry
     load_tools(registry, sync_db=False)
     logger.info(f"Loaded {len(registry.get_all())} tools into ToolRegistry")
+
+    # Initialize AutoTokenizer from settings table LLM config
+    await tokenizer.init_from_db()
+    logger.info(f"Tokenizer initialized (model={tokenizer.model_id}, max_tokens={tokenizer.max_tokens})")
 
     # Connect to RabbitMQ and register RPC handlers for inter-service communication
     rabbit = get_rabbitmq()
@@ -135,7 +245,10 @@ async def lifespan(app: FastAPI):
         await rabbit.register_rpc("harness.agent_run", execute_agent_job)
         await rabbit.register_rpc("harness.execute_tool", execute_tool_job)
         await rabbit.register_rpc("harness.list_tools", list_tools_job)
-        logger.info("RabbitMQ RPC methods registered: harness.agent_run, harness.execute_tool, harness.list_tools")
+        await rabbit.register_rpc("harness.get_context", get_context_job)
+        logger.info(
+            "RabbitMQ RPC methods registered: harness.agent_run, harness.execute_tool, harness.list_tools, harness.get_context"
+        )
 
     except Exception as err:
         logger.warning("rabbitmq_init_warning", error=str(err))

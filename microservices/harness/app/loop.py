@@ -1,3 +1,5 @@
+from pydantic import ValidationError
+
 from shared.schemas.schemas import LLMResponse
 from microservices.harness.brain.ltm import LongTermMemoryManager
 from shared.utils.format_tool import format_tool_activity
@@ -16,9 +18,15 @@ class AgentLoop:
         self.executor = executor
         self.max_iterations = max_iterations
         self.verbose = verbose
+        self.last_context: list[dict[str, str]] = []
 
     async def run(self, prompt: str) -> str:
-        self.ctx.add("user", prompt)
+        if prompt and (
+            not self.ctx.ctx
+            or self.ctx.ctx[-1].get("role") != "user"
+            or self.ctx.ctx[-1].get("content") != prompt
+        ):
+            self.ctx.add("user", prompt)
 
         if not self.llm:
             self.ctx.add("assistant", DEFAULT_FALLBACK_ANSWER)
@@ -26,12 +34,21 @@ class AgentLoop:
 
         for _ in range(self.max_iterations):
             messages = await self.ctx.build()
-            response = LLMResponse.parse(self.llm.run(messages))
+            self.last_context = messages
 
+            if hasattr(self.llm, "arun"):
+                raw_response = await self.llm.arun(messages)
+            else:
+                raw_response = self.llm.run(messages)
 
-            # Store any long-term memories extracted by the model
+            try:
+                response = LLMResponse.parse(raw_response)
+            except ValidationError:
+                response = LLMResponse(action="final", answer=raw_response.strip())
+
+            # Store any long-term memories extracted by the model (global for now)
             for fact in response.ltm:
-                await _ltm_manager.store_memory(getattr(self.ctx, "conversation_id", "default_user"), fact)
+                await _ltm_manager.store_memory("global", fact)
 
             # Final answer
             if response.is_final:

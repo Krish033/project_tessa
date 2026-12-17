@@ -1,36 +1,5 @@
-@import "tailwindcss";
-@import "@fontsource/mononoki/index.css";
-@import "@fontsource/mononoki/400-italic.css";
-@import "@fontsource/mononoki/700.css";
-@import "@fontsource/mononoki/700-italic.css";
-
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-  --font-mononoki: "mononoki", monospace;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-mononoki);
-  --font-mono: var(--font-mononoki);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #141414;
-    --foreground: #ededed;
-  }
-}
-
-* {
-  font-family: var(--font-mononoki), "mononoki", monospace !important;
-  font-weight: 550 !important;
-}
-
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-mononoki), "mononoki", monospace;
+  background: #ffffff;
+  color: #000000;
+  margin: 16px;
 }

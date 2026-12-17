@@ -33,22 +33,85 @@ interface SearchResultItem {
   title: string;
   subtitle?: string;
   tab: string;
-  iconType: "account" | "appearance" | "claude" | "capabilities" | "notifications" | "privacy" | "billing" | "skills" | "connectors" | "plugins" | "customize" | "code" | "llms";
+  iconType:
+    | "account"
+    | "appearance"
+    | "tessa"
+    | "capabilities"
+    | "notifications"
+    | "privacy"
+    | "billing"
+    | "skills"
+    | "connectors"
+    | "plugins"
+    | "customize"
+    | "code"
+    | "llms";
 }
 
 const SETTINGS_SEARCH_ITEMS: SearchResultItem[] = [
   { id: "account", title: "Account", tab: "account", iconType: "account" },
-  { id: "appearance", title: "Appearance", tab: "appearance", iconType: "appearance" },
-  { id: "llms", title: "LLMs", subtitle: "Local (Ollama, Qwen) & Cloud models", tab: "llms", iconType: "llms" },
-  { id: "claude", title: "Your Claude", tab: "claude", iconType: "claude" },
-  { id: "capabilities", title: "Capabilities", tab: "capabilities", iconType: "capabilities" },
-  { id: "notifications", title: "Notifications", tab: "notifications", iconType: "notifications" },
+  {
+    id: "appearance",
+    title: "Appearance",
+    tab: "appearance",
+    iconType: "appearance",
+  },
+  {
+    id: "llms",
+    title: "LLMs",
+    subtitle: "Local (Ollama, Qwen) & Cloud models",
+    tab: "llms",
+    iconType: "llms",
+  },
+  { id: "tessa", title: "Your Tessa", tab: "tessa", iconType: "tessa" },
+  {
+    id: "capabilities",
+    title: "Capabilities",
+    tab: "capabilities",
+    iconType: "capabilities",
+  },
+  {
+    id: "notifications",
+    title: "Notifications",
+    tab: "notifications",
+    iconType: "notifications",
+  },
   { id: "privacy", title: "Privacy", tab: "privacy", iconType: "privacy" },
-  { id: "billing", title: "Billing", subtitle: "Your plan", tab: "billing", iconType: "billing" },
-  { id: "skills", title: "Skills", subtitle: "skill-creator", tab: "capabilities", iconType: "skills" },
-  { id: "connectors", title: "Connectors", subtitle: "integrations", tab: "capabilities", iconType: "connectors" },
-  { id: "plugins", title: "Plugins", subtitle: "developer tools", tab: "code", iconType: "plugins" },
-  { id: "customize", title: "Customize", tab: "customize", iconType: "customize" },
+  {
+    id: "billing",
+    title: "Billing",
+    subtitle: "Your plan",
+    tab: "billing",
+    iconType: "billing",
+  },
+  {
+    id: "skills",
+    title: "Skills",
+    subtitle: "skill-creator",
+    tab: "capabilities",
+    iconType: "skills",
+  },
+  {
+    id: "connectors",
+    title: "Connectors",
+    subtitle: "integrations",
+    tab: "capabilities",
+    iconType: "connectors",
+  },
+  {
+    id: "plugins",
+    title: "Plugins",
+    subtitle: "developer tools",
+    tab: "code",
+    iconType: "plugins",
+  },
+  {
+    id: "customize",
+    title: "Customize",
+    tab: "customize",
+    iconType: "customize",
+  },
   { id: "code", title: "Code", tab: "code", iconType: "code" },
 ];
 
@@ -56,7 +119,10 @@ function highlightMatch(text: string, query: string) {
   if (!query) return <span>{text}</span>;
 
   // Case-insensitive match highlighting in blue (#60a5fa)
-  const regex = new RegExp(`(${query.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&")})`, "gi");
+  const regex = new RegExp(
+    `(${query.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&")})`,
+    "gi",
+  );
   const parts = text.split(regex);
 
   return (
@@ -68,7 +134,7 @@ function highlightMatch(text: string, query: string) {
           </span>
         ) : (
           <span key={i}>{part}</span>
-        )
+        ),
       )}
     </span>
   );
@@ -77,53 +143,151 @@ function highlightMatch(text: string, query: string) {
 function renderSearchIcon(type: SearchResultItem["iconType"]) {
   switch (type) {
     case "account":
-      return <HugeiconsIcon icon={UserIcon} size={15} strokeWidth={2} className="shrink-0 text-[#b5b5b5]" />;
+      return (
+        <HugeiconsIcon
+          icon={UserIcon}
+          size={15}
+          strokeWidth={2}
+          className="shrink-0 text-[#b5b5b5]"
+        />
+      );
     case "appearance":
       return (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="shrink-0 text-[#b5b5b5]">
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          className="shrink-0 text-[#b5b5b5]"
+        >
           <polygon points="4,4 20,20 4,20" />
         </svg>
       );
-    case "claude":
+    case "tessa":
       return (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-[#b5b5b5]">
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          className="shrink-0 text-[#b5b5b5]"
+        >
           <path d="M12 2v20M2 12h20M5 5l14 14M19 5L5 19" />
         </svg>
       );
     case "capabilities":
-      return <HugeiconsIcon icon={Briefcase01Icon} size={15} strokeWidth={1.8} className="shrink-0 text-[#b5b5b5]" />;
+      return (
+        <HugeiconsIcon
+          icon={Briefcase01Icon}
+          size={15}
+          strokeWidth={1.8}
+          className="shrink-0 text-[#b5b5b5]"
+        />
+      );
     case "notifications":
-      return <HugeiconsIcon icon={Notification01Icon} size={15} strokeWidth={1.8} className="shrink-0 text-[#b5b5b5]" />;
+      return (
+        <HugeiconsIcon
+          icon={Notification01Icon}
+          size={15}
+          strokeWidth={1.8}
+          className="shrink-0 text-[#b5b5b5]"
+        />
+      );
     case "privacy":
       return (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-[#b5b5b5]">
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="shrink-0 text-[#b5b5b5]"
+        >
           <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
         </svg>
       );
     case "billing":
-      return <HugeiconsIcon icon={CreditCardIcon} size={15} strokeWidth={1.8} className="shrink-0 text-[#b5b5b5]" />;
+      return (
+        <HugeiconsIcon
+          icon={CreditCardIcon}
+          size={15}
+          strokeWidth={1.8}
+          className="shrink-0 text-[#b5b5b5]"
+        />
+      );
     case "skills":
-      return <HugeiconsIcon icon={FileCodeIcon} size={15} strokeWidth={1.8} className="shrink-0 text-[#b5b5b5]" />;
+      return (
+        <HugeiconsIcon
+          icon={FileCodeIcon}
+          size={15}
+          strokeWidth={1.8}
+          className="shrink-0 text-[#b5b5b5]"
+        />
+      );
     case "connectors":
-      return <HugeiconsIcon icon={Grid2X2Icon} size={15} strokeWidth={1.8} className="shrink-0 text-[#b5b5b5]" />;
+      return (
+        <HugeiconsIcon
+          icon={Grid2X2Icon}
+          size={15}
+          strokeWidth={1.8}
+          className="shrink-0 text-[#b5b5b5]"
+        />
+      );
     case "plugins":
       return (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="shrink-0 text-[#b5b5b5]">
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          className="shrink-0 text-[#b5b5b5]"
+        >
           <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4" />
         </svg>
       );
     case "customize":
       return (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="shrink-0 text-[#b5b5b5]">
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          className="shrink-0 text-[#b5b5b5]"
+        >
           <circle cx="6" cy="6" r="3" />
           <path d="M8.1 8.1L20 20" />
           <circle cx="18" cy="18" r="3" />
         </svg>
       );
     case "code":
-      return <HugeiconsIcon icon={CodeXmlIcon} size={15} strokeWidth={1.8} className="shrink-0 text-[#b5b5b5]" />;
+      return (
+        <HugeiconsIcon
+          icon={CodeXmlIcon}
+          size={15}
+          strokeWidth={1.8}
+          className="shrink-0 text-[#b5b5b5]"
+        />
+      );
     case "llms":
-      return <HugeiconsIcon icon={AiBrain01Icon} size={15} strokeWidth={1.8} className="shrink-0 text-[#b5b5b5]" />;
+      return (
+        <HugeiconsIcon
+          icon={AiBrain01Icon}
+          size={15}
+          strokeWidth={1.8}
+          className="shrink-0 text-[#b5b5b5]"
+        />
+      );
   }
 }
 
@@ -203,12 +367,12 @@ export default function SettingsModal({
         if (e.key === "ArrowDown") {
           e.preventDefault();
           setSelectedSearchIndex((prev) =>
-            prev < searchResults.length - 1 ? prev + 1 : 0
+            prev < searchResults.length - 1 ? prev + 1 : 0,
           );
         } else if (e.key === "ArrowUp") {
           e.preventDefault();
           setSelectedSearchIndex((prev) =>
-            prev > 0 ? prev - 1 : searchResults.length - 1
+            prev > 0 ? prev - 1 : searchResults.length - 1,
           );
         } else if (e.key === "Enter") {
           e.preventDefault();
@@ -222,7 +386,13 @@ export default function SettingsModal({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, isSearchDropdownOpen, searchResults, selectedSearchIndex, onClose]);
+  }, [
+    isOpen,
+    isSearchDropdownOpen,
+    searchResults,
+    selectedSearchIndex,
+    onClose,
+  ]);
 
   if (!isOpen) return null;
 
@@ -247,7 +417,9 @@ export default function SettingsModal({
       <div className="relative w-full max-w-[960px] h-[92vh] max-h-[640px] bg-[#1a1a1a] text-[#ededed] rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.85)] border border-[#2d2d2d] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
         {/* Top Header */}
         <div className="h-12 px-5 flex items-center justify-between border-b border-[#282828] shrink-0">
-          <span className="text-[14px] font-medium text-[#f0f0f0]">Settings</span>
+          <span className="text-[14px] font-medium text-[#f0f0f0]">
+            Settings
+          </span>
           <button
             type="button"
             onClick={onClose}
@@ -360,7 +532,11 @@ export default function SettingsModal({
                       : "text-[#a0a0a0] hover:text-white hover:bg-[#242424]"
                   }`}
                 >
-                  <HugeiconsIcon icon={CreditCardIcon} size={15} strokeWidth={1.8} />
+                  <HugeiconsIcon
+                    icon={CreditCardIcon}
+                    size={15}
+                    strokeWidth={1.8}
+                  />
                   <span>Billing</span>
                 </button>
               </div>
@@ -368,7 +544,7 @@ export default function SettingsModal({
               {/* Subtle Divider */}
               <div className="h-[1px] bg-[#272727] mx-1" />
 
-              {/* Section 2: Appearance, Claude, Capabilities, Notifications, Privacy, Wellbeing */}
+              {/* Section 2: Appearance, Tessa, Capabilities, Notifications, Privacy, Wellbeing */}
               <div className="space-y-0.5">
                 <button
                   type="button"
@@ -400,7 +576,11 @@ export default function SettingsModal({
                       : "text-[#a0a0a0] hover:text-white hover:bg-[#242424]"
                   }`}
                 >
-                  <HugeiconsIcon icon={AiBrain01Icon} size={15} strokeWidth={1.8} />
+                  <HugeiconsIcon
+                    icon={AiBrain01Icon}
+                    size={15}
+                    strokeWidth={1.8}
+                  />
                   <span>LLMs</span>
                 </button>
 
@@ -424,7 +604,7 @@ export default function SettingsModal({
                   >
                     <path d="M12 2v20M2 12h20M5 5l14 14M19 5L5 19" />
                   </svg>
-                  <span className="truncate">Your Claude</span>
+                  <span className="truncate">Your Tessa</span>
                 </button>
 
                 <button
@@ -436,7 +616,11 @@ export default function SettingsModal({
                       : "text-[#a0a0a0] hover:text-white hover:bg-[#242424]"
                   }`}
                 >
-                  <HugeiconsIcon icon={Briefcase01Icon} size={15} strokeWidth={1.8} />
+                  <HugeiconsIcon
+                    icon={Briefcase01Icon}
+                    size={15}
+                    strokeWidth={1.8}
+                  />
                   <span>Capabilities</span>
                 </button>
 
@@ -449,7 +633,11 @@ export default function SettingsModal({
                       : "text-[#a0a0a0] hover:text-white hover:bg-[#242424]"
                   }`}
                 >
-                  <HugeiconsIcon icon={Notification01Icon} size={15} strokeWidth={1.8} />
+                  <HugeiconsIcon
+                    icon={Notification01Icon}
+                    size={15}
+                    strokeWidth={1.8}
+                  />
                   <span>Notifications</span>
                 </button>
 
@@ -486,7 +674,11 @@ export default function SettingsModal({
                       : "text-[#a0a0a0] hover:text-white hover:bg-[#242424]"
                   }`}
                 >
-                  <HugeiconsIcon icon={FavouriteIcon} size={15} strokeWidth={1.8} />
+                  <HugeiconsIcon
+                    icon={FavouriteIcon}
+                    size={15}
+                    strokeWidth={1.8}
+                  />
                   <span>Wellbeing</span>
                 </button>
               </div>
@@ -530,7 +722,11 @@ export default function SettingsModal({
                       : "text-[#a0a0a0] hover:text-white hover:bg-[#242424]"
                   }`}
                 >
-                  <HugeiconsIcon icon={CodeXmlIcon} size={15} strokeWidth={1.8} />
+                  <HugeiconsIcon
+                    icon={CodeXmlIcon}
+                    size={15}
+                    strokeWidth={1.8}
+                  />
                   <span>Code</span>
                 </button>
               </div>
@@ -580,10 +776,10 @@ export default function SettingsModal({
                     />
                   </div>
 
-                  {/* What should Claude call you? */}
+                  {/* What should Tessa call you? */}
                   <div className="flex items-center justify-between gap-4">
                     <label className="text-[13px] font-normal text-[#d4d4d4] shrink-0">
-                      What should Claude call you?
+                      What should Tessa call you?
                     </label>
                     <input
                       type="text"
@@ -603,7 +799,9 @@ export default function SettingsModal({
                         onChange={(e) => setWorkDescription(e.target.value)}
                         className="w-full h-9 pl-3 pr-8 bg-[#242424] border border-[#333333] focus:border-[#505050] rounded-xl text-[13px] text-[#f0f0f0] outline-none appearance-none cursor-pointer"
                       >
-                        <option value="Software engineer">Software engineer</option>
+                        <option value="Software engineer">
+                          Software engineer
+                        </option>
                         <option value="Designer">Designer</option>
                         <option value="Product manager">Product manager</option>
                         <option value="Researcher">Researcher</option>
@@ -634,7 +832,11 @@ export default function SettingsModal({
                         title="Copy Organization ID"
                         className="p-1 text-[#888888] hover:text-white rounded hover:bg-[#2c2c2c] transition-colors cursor-pointer"
                       >
-                        <HugeiconsIcon icon={Copy01Icon} size={14} strokeWidth={2} />
+                        <HugeiconsIcon
+                          icon={Copy01Icon}
+                          size={14}
+                          strokeWidth={2}
+                        />
                       </button>
                       {copiedOrg && (
                         <span className="text-[11px] text-green-400 font-mono">

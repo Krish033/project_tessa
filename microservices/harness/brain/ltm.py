@@ -34,9 +34,11 @@ class LongTermMemoryManager:
             if embedding:
                 is_pg = getattr(getattr(db, "bind", None), "dialect", None) and db.bind.dialect.name == "postgresql"
                 order_clause = LongTermMemory.embedding.cosine_distance(embedding) if is_pg else LongTermMemory.importance.desc()
-                return q.filter(LongTermMemory.embedding.isnot(None)).order_by(order_clause).limit(top_k).all()
-
-            return q.order_by(LongTermMemory.importance.desc()).limit(top_k).all()
+                rows = q.filter(LongTermMemory.embedding.isnot(None)).order_by(order_clause).limit(top_k).all()
+            else:
+                rows = q.order_by(LongTermMemory.importance.desc()).limit(top_k).all()
+            db.expunge_all()
+            return rows
 
 
     #Create Memory in DB
@@ -66,6 +68,7 @@ class LongTermMemoryManager:
             )
             db.add(memory)
             db.flush()
+            db.expunge(memory)
             return memory
 
 
@@ -93,6 +96,7 @@ class LongTermMemoryManager:
             if embedding:
                 memory.embedding = embedding
             db.flush()
+            db.expunge(memory)
             return memory
 
         
